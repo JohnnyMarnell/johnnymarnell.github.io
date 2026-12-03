@@ -60,14 +60,14 @@ at Spotify in the Advertising Business Unit, and did the 0️⃣-1️⃣ Foundin
   **//**  [demo vid](https://www.youtube.com/watch?v=mulwc2U11o8)
   **//**  [src](https://github.com/JohnnyMarnell/ableton-live-realtime-changes)
 
-- [**REAPER / Network control / API**](https://github.com/JohnnyMarnell/j5-reaper)
+- **REAPER / Network control / API**
   Built a custom Node.JS API to control REAPER. Hacked with Lua and REAPER's
   proprietary EEL script to successfully get a TCP server with
   ring buffer read/write working. Have sinced moved to custom API backed
   by OSC mappings, and MIDI SysEx realtime feedback (need to update codebase). That's allowed me to build my Raspberry
   Pi looper
-          [video](https://www.youtube.com/watch?v=gKP3OBteXtg)
-  **//**  [source](https://github.com/JohnnyMarnell/j5-reaper)
+          [video](https://www.youtube.com/watch?v=gKP3OBteXtg).
+  Source control plus custom EEL, JSFX, Lua and OSC REAPER builds, in a private repo for now.
 
 - [**Ableton Live HTTP REST API**](https://www.youtube.com/watch?v=xfeG9-BbLko)
   Prototype of hacking a `SocketServer` into Ableton's undocumented, unofficial python-subsystem and API, for external control (e.g. from a custom web UI)

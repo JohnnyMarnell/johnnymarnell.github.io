@@ -42,7 +42,7 @@ A K-pop single, a Bravo songwriting show, an Ingrid Michaelson tour, a 10,000-LE
 {% include video id="5oZxxUZVJJE" alt="Angels in North America" %}
 {% include video id="GhM0HIMKzoA" alt="NYC Christmas caroling // Zum Schneider // Santacon sing-alongs" %}
 {% include video id="9CYrhDqLNKs" alt="LED animated guitar — Pixelblaze, custom REAPER, Raspberry Pi" %}
-{% include video id="LuSIDW9Rjbg" alt="Valerie, live-looped in the Wythe Hotel basement, Brooklyn" %}
+{% include video id="5gXpDlQAJRI" alt="Valerie, live-looped in the Wythe Hotel basement, Brooklyn" %}
 {% include video id="M3M8XPbQxp8" alt="Flamecaster waterfall added to the 10k-LED Chromatik rig" %}
 {% include video id="k8yeQkOxc-M" alt="Lovely Day // CAMP 2026" %}
 {% include video id="wihCkwniqwU" alt="Realtime beat detection with Librosa, syncing the lights" %}
@@ -103,8 +103,7 @@ A K-pop single, a Bravo songwriting show, an Ingrid Michaelson tour, a 10,000-LE
 - **Sing-alongs.** Dive boats, hotel basements, a park in Mexico City,
   Rockaway, Santacon, Bryant Park.
   [Cozumel](https://www.youtube.com/watch?v=KVO8QH8ydek) ·
-  [Wythe Hotel](https://www.youtube.com/watch?v=LuSIDW9Rjbg) ·
-  [a wedding](https://www.youtube.com/watch?v=5gXpDlQAJRI) ·
+  [Wythe Hotel](https://www.youtube.com/watch?v=5gXpDlQAJRI) ·
   [Parque México](https://www.youtube.com/watch?v=6nxF5XSOLXI) ·
   [Zum Schneider](https://www.youtube.com/watch?v=GhM0HIMKzoA) ·
   [karaoke](https://www.youtube.com/watch?v=Yx1Hfl997_0)
@@ -131,8 +130,9 @@ A K-pop single, a Bravo songwriting show, an Ingrid Michaelson tour, a 10,000-LE
   [overlaid predictions](https://www.youtube.com/watch?v=roFABeUWqVQ) ·
   [notebook](/jupyter/tempo.html)
 - **Raspberry Pi mobile jam rig.** A TypeScript looper, quantizer, swing and
-  arranger over headless REAPER, on a custom low-latency Linux kernel. Taken
-  around the world.
+  arranger over headless REAPER, on a custom low-latency Linux kernel. Source
+  control plus custom EEL, JSFX, Lua and OSC REAPER builds behind it, in a
+  private repo for now. Taken around the world.
   [how it works, with CC on](https://www.youtube.com/watch?v=gKP3OBteXtg) ·
   [the whole stack in 30 seconds](https://www.youtube.com/watch?v=6b-9dK5atUs) ·
   [with a Launchkey](https://www.youtube.com/watch?v=JFh6omVqTKk) ·
