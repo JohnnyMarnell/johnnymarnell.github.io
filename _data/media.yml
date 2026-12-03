@@ -3,11 +3,20 @@
 # Video orientation cannot be read from any endpoint a page can reach —
 # see the script's header. It is probed server-side and committed here.
 videos:
+  "28EzpI6u6YQ": { orientation: landscape, aspect: "16:9" }
+  "2f8R3UGdOCo": { orientation: landscape, aspect: "16:9" }
   "2oGftByddrg": { orientation: landscape, aspect: "16:9" }
+  "3_LwGlM14RY": { orientation: landscape, aspect: "16:9" }
+  "3bO4R4_EcOk": { orientation: landscape, aspect: "16:9" }
   "3pULqbAXkP8": { orientation: landscape, aspect: "16:9" }
+  "43CiRX1ruWk": { orientation: landscape, aspect: "16:9" }
   "4xC0hBT2mNw": { orientation: portrait, aspect: "9:16" }
+  "5oZxxUZVJJE": { orientation: landscape, aspect: "16:9" }
+  "6b-9dK5atUs": { orientation: portrait, aspect: "9:16" }
   "6nxF5XSOLXI": { orientation: landscape, aspect: "16:9" }
+  "9CYrhDqLNKs": { orientation: portrait, aspect: "9:16" }
   "C8sHgpCKFPA": { orientation: landscape, aspect: "16:9" }
+  "E4AKPoVTM6s": { orientation: portrait, aspect: "9:16" }
   "GUgVvVJgpOQ": { orientation: landscape, aspect: "16:9" }
   "GhM0HIMKzoA": { orientation: landscape, aspect: "16:9" }
   "I48ROsiuTN4": { orientation: landscape, aspect: "16:9" }
@@ -16,10 +25,12 @@ videos:
   "KVO8QH8ydek": { orientation: landscape, aspect: "16:9" }
   "Kg0VKvDbvkU": { orientation: portrait, aspect: "9:16" }
   "LuSIDW9Rjbg": { orientation: landscape, aspect: "16:9" }
-  "Py5IBPH-d_Q": { orientation: landscape, aspect: "16:9" }
+  "M3M8XPbQxp8": { orientation: landscape, aspect: "16:9" }
   "SzUIuTK63jA": { orientation: portrait, aspect: "9:16" }
+  "T9gzPfrCam0": { orientation: landscape, aspect: "16:9" }
   "UL10vjc54Lw": { orientation: landscape, aspect: "16:9" }
   "VYa1uQU_jgA": { orientation: landscape, aspect: "16:9" }
+  "Yx1Hfl997_0": { orientation: portrait, aspect: "9:16" }
   "_XOOLvhvo9g": { orientation: portrait, aspect: "9:16" }
   "d0XzIzDG8k0": { orientation: landscape, aspect: "16:9" }
   "eJnJ6o7nmA4": { orientation: landscape, aspect: "16:9" }
@@ -29,13 +40,17 @@ videos:
   "mulwc2U11o8": { orientation: landscape, aspect: "16:9" }
   "n92QxOXHpaI": { orientation: landscape, aspect: "16:9" }
   "nLRTtxrm7z0": { orientation: portrait, aspect: "9:16" }
+  "noN7ZdhjIYQ": { orientation: portrait, aspect: "9:16" }
   "oqUGbYtdLEk": { orientation: landscape, aspect: "16:9" }
+  "ppYaOSOJTiI": { orientation: landscape, aspect: "16:9" }
   "qo0L7gmySvQ": { orientation: landscape, aspect: "16:9" }
   "tTkU9phbEGs": { orientation: landscape, aspect: "16:9" }
   "uXDbkIkoSk0": { orientation: portrait, aspect: "9:16" }
   "wihCkwniqwU": { orientation: landscape, aspect: "16:9" }
   "xfeG9-BbLko": { orientation: landscape, aspect: "16:9" }
+  "xof2TurFYKk": { orientation: landscape, aspect: "16:9" }
   "zNkmwI8Ubqs": { orientation: landscape, aspect: "16:9" }
+  "zow6qxqpWAs": { orientation: landscape, aspect: "16:9" }
 images:
   "/img/IMG_0328.HEIC.jpg": { orientation: landscape, aspect: "4:3", width: 4032, height: 3024 }
   "/img/IMG_0488.HEIC.jpg": { orientation: landscape, aspect: "4:3", width: 4032, height: 3024 }

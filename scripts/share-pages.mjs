@@ -40,22 +40,43 @@ const log = (...a) => console.log(" ", ...a);
 /* ------------------------------------------------------------------ html --- */
 
 /*
- * Attribute values come back decoded. They are escaped in the page — Liquid's
- * `escape` filter wrote data-caption — and everything read here is written
- * back out through esc(), so reading them raw double-escapes: a caption with
- * an apostrophe in it previewed as "Andre&#39;s". /led has no apostrophes in
- * any caption, which is the only reason that survived this long.
+ * Everything this step emits, it first read back out of HTML that was already
+ * escaped — Liquid's `escape` wrote data-caption, jekyll-seo-tag wrote the og:
+ * tags, kramdown wrote the prose — and then wrote out again through esc().
+ * Read raw, that escapes twice: a caption with an apostrophe in it previewed
+ * as "Andre&amp;#39;s".
+ *
+ * So there is one rule, and it is the ordinary one for anything that reads a
+ * markup language and writes it back: decode at every read, escape at every
+ * write. Every read goes through attr() or meta() or describe(), every write
+ * through esc(), and neither happens twice.
+ *
+ * decode() is not a general HTML entity decoder and does not need to be. What
+ * reaches it is a closed alphabet — Liquid's `escape` emits exactly &amp; &lt;
+ * &gt; &quot; &#39;, jekyll-seo-tag the same five, kramdown those plus numeric
+ * entities for anything typed as one — and anything it does not recognise is
+ * left exactly as it found it rather than mangled. The invariant is asserted
+ * from the far end too: tests/one-sheet.spec.js checks every og: tag on every
+ * built page for a double-escape, so a sequence this misses fails the suite
+ * instead of quietly shipping a preview with "&amp;#39;" in the title.
  */
+const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+
 const decode = (s) =>
-  String(s)
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&"); // last, or it would decode the others' ampersands
+  String(s).replace(
+    /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]*));/g,
+    (whole, dec, hex, name) => {
+      if (dec !== undefined) return String.fromCodePoint(Number(dec));
+      if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+      return name in NAMED ? NAMED[name] : whole;
+    },
+  );
 
 const attr = (tag, name) => decode(tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? "");
+
+/** A <meta property|name="..." content="..."> value, decoded. */
+const meta = (html, name) =>
+  decode(html.match(new RegExp(`(?:property|name)="${name}" content="([^"]*)"`))?.[1] ?? "");
 
 const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -261,7 +282,7 @@ const inHead = (html, tag) => html.replace("</head>", `${tag}\n  </head>`);
  */
 function describe(html, fallback) {
   const p = html.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "";
-  const text = p.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  const text = decode(p.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
   if (text.length < 40) return fallback;
   if (text.length <= DESCRIPTION_MAX) return text;
   const cut = text.slice(0, DESCRIPTION_MAX);
@@ -298,10 +319,10 @@ let made = 0;
 for (const { file, html } of pages) {
   const dir = dirname(file);
   const base = `/${relative(SITE, dir)}/`.replace(/^\/\.\//, "/").replace("//", "/");
-  const siteUrl = (html.match(/property="og:url" content="([^"]*)"/)?.[1] ?? "").replace(/\/[^/]*\/?$/, "");
-  const siteTitle = html.match(/property="og:site_name" content="([^"]*)"/)?.[1] ?? "";
-  const locale = html.match(/property="og:locale" content="([^"]*)"/)?.[1] ?? "en_US";
-  const siteDescription = html.match(/property="og:description" content="([^"]*)"/)?.[1] ?? "";
+  const siteUrl = meta(html, "og:url").replace(/\/[^/]*\/?$/, "");
+  const siteTitle = meta(html, "og:site_name");
+  const locale = meta(html, "og:locale") || "en_US";
+  const siteDescription = meta(html, "og:description");
   const description = describe(html, siteDescription);
 
   const tiles = tilesIn(html);
@@ -328,7 +349,7 @@ for (const { file, html } of pages) {
   const index = withTags(
     html,
     seoBlock({
-      title: html.match(/property="og:title" content="([^"]*)"/)?.[1] ?? siteTitle,
+      title: meta(html, "og:title") || siteTitle,
       siteTitle, description, locale,
       url: `${siteUrl}${base}`,
       image: images[0].image,

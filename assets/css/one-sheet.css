@@ -57,8 +57,21 @@
  * break the glitch layers below, which are absolutely positioned copies of it
  * and cannot know where it broke.
  */
-.sheet-hero__name {
+#main_content .sheet-hero__name {
   position: relative;
+  /*
+   * Scoped to #main_content for the same reason .sheet-h is: the theme sets
+   * `#main_content h1 { font-size: 30px }`, which is (0,1,1) and beats a bare
+   * class — so the clamp below silently did nothing and the nameplate sat at
+   * 30px at every width. Caught by Cursor Bugbot on #7.
+   */
+  /*
+   * And a stacking context, so the glitch copies below (z-index: -1) paint
+   * behind the letters rather than behind .sheet-hero's own background, which
+   * is where they went without it: `position: relative` alone does not contain
+   * negative-z children. Same review.
+   */
+  isolation: isolate;
   margin: 0 0 6px;
   color: #b5e853;
   font-size: clamp(1.55rem, 8.4vw, 3.4rem);
@@ -75,8 +88,8 @@
  * copies are aria-hidden by construction (generated content is not in the
  * accessibility tree) and sit under the real text.
  */
-.sheet-hero__name::before,
-.sheet-hero__name::after {
+#main_content .sheet-hero__name::before,
+#main_content .sheet-hero__name::after {
   content: attr(data-glitch);
   position: absolute;
   top: 0;
@@ -85,13 +98,13 @@
   pointer-events: none;
 }
 
-.sheet-hero__name::before {
+#main_content .sheet-hero__name::before {
   color: #ff2f87;
   clip-path: inset(0 0 52% 0);
   animation: sheet-glitch-top 7s steps(1) infinite;
 }
 
-.sheet-hero__name::after {
+#main_content .sheet-hero__name::after {
   color: #35d6f5;
   clip-path: inset(48% 0 0 0);
   animation: sheet-glitch-bottom 7s steps(1) infinite;
@@ -172,15 +185,11 @@
 
 .sheet-stats {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   margin: 0 0 32px;
   padding: 0;
   list-style: none;
-}
-
-@media (min-width: 720px) {
-  .sheet-stats { grid-template-columns: repeat(4, 1fr); }
 }
 
 .sheet-stats li {
@@ -195,10 +204,11 @@
 
 .sheet-stats b {
   display: block;
+  margin-bottom: 2px;
   color: #b5e853;
-  font-size: 22px;
+  font-size: 15px;
   font-weight: normal;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .sheet-stats span {

@@ -83,6 +83,13 @@ jobs:
             echo "a share page resolved a poster smaller than 480px — see _includes/video"
             exit 1
           fi
+          # Nothing escaped twice. Every value in these tags was read back out
+          # of already-escaped HTML and written out escaped again, so a missing
+          # decode shows up as a literal "&amp;#39;" in somebody's preview.
+          if grep -rhoE '(<title>|content=")[^"<]*&amp;(amp|lt|gt|quot|#)[^"<]*' _site --include=index.html | head -5 | grep .; then
+            echo "^ escaped twice — see decode() in scripts/share-pages.mjs"
+            exit 1
+          fi
 
       - uses: actions/upload-pages-artifact@v3
 

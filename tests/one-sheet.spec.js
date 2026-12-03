@@ -250,6 +250,58 @@ test.describe("link previews", () => {
     }
   });
 
+  test("nothing on any built page is escaped twice", async ({ request }) => {
+    /*
+     * The invariant, asserted from the far end rather than by trusting the
+     * decoder. Every value the share-page step emits was read back out of
+     * already-escaped HTML — Liquid's `escape` wrote data-caption,
+     * jekyll-seo-tag wrote the og: tags, kramdown wrote the prose — and is
+     * written out escaped again. Read without decoding, that is an "&amp;"
+     * where an "&" belongs, and it is *visible in the preview*: the clip
+     * captioned "Andre's" previewed as "Andre&#39;s".
+     *
+     * This walks every share page of both galleries, so it fails for any
+     * sequence the decoder misses, not only the apostrophe that happened to
+     * expose it. The two live fixtures are checked by name below.
+     */
+    const pages = ["/", PAGE, "/led/"];
+    for (const gallery of [PAGE, "/led/"]) {
+      const html = await (await request.get(gallery)).text();
+      for (const m of html.matchAll(/<a class="tile"[^>]*data-slug="([^"]*)"/g)) {
+        pages.push(`${gallery}${m[1]}/`);
+      }
+    }
+    expect(pages.length, "both galleries should contribute pages").toBeGreaterThan(50);
+
+    const doubled = [];
+    for (const path of pages) {
+      const head = (await (await request.get(path)).text()).split("</head>")[0];
+      for (const m of head.matchAll(/(?:<title>|content=")([^"<]*&amp;(?:amp|lt|gt|quot|#)[^"<]*)/g)) {
+        doubled.push(`${path}: ${m[1]}`);
+      }
+    }
+    expect(doubled, "values escaped twice on the way into the preview").toEqual([]);
+  });
+
+  test("a caption with an apostrophe or an ampersand survives intact", async ({ request }) => {
+    // The two live fixtures for the rule above — real captions on the page,
+    // not a contrived one, so they cannot be deleted without noticing.
+    const cases = [
+      ["3pULqbAXkP8", "Andre's"],
+      ["28EzpI6u6YQ", "Johnny Marnell & Rob Marnell"],
+    ];
+    for (const [slug, want] of cases) {
+      const html = await (await request.get(`${PAGE}${slug}/`)).text();
+      const meta = metaOf(html);
+      expect(decode(meta["og:title"]), `${slug} og:title`).toContain(want);
+      expect(decode(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? ""), `${slug} <title>`).toContain(want);
+      // JSON-LD is not an HTML context: an entity there is literal text, so
+      // this is the one consumer that genuinely needs the decode.
+      const ld = JSON.parse(html.match(/application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "{}");
+      expect(ld.headline, `${slug} JSON-LD headline`).toContain(want);
+    }
+  });
+
   test("the index previews too, and says share pages exist", async ({ request }) => {
     const html = await (await request.get(PAGE)).text();
     const meta = metaOf(html);
