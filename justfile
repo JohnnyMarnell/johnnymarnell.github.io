@@ -8,8 +8,11 @@ default:
 install:
     bundle install
 
+# `just dev` is the muscle-memory name for it.
+alias dev := serve
+
 # Serve the site (livereload). Binds all interfaces so phones on the LAN can load it.
-# Ex: just serve 4001    Ex: just serve 4000 127.0.0.1
+# Ex: just serve 4001    Ex: just dev 4001    Ex: just serve 4000 127.0.0.1
 serve port="4000" host="0.0.0.0":
     bundle exec jekyll serve --host {{host}} --port {{port}} --livereload
 
