@@ -131,7 +131,8 @@ A K-pop single, a Bravo songwriting show, an Ingrid Michaelson tour, a 10,000-LE
   [notebook](/jupyter/tempo.html)
 - **Raspberry Pi mobile jam rig.** A TypeScript looper, quantizer, swing and
   arranger over headless REAPER, on a custom low-latency Linux kernel. Source
-  control plus custom EEL, JSFX, Lua and OSC REAPER builds behind it, in a
+  control plus custom EEL, JSFX, Lua and OSC
+  [REAPER](https://www.youtube.com/watch?v=gKP3OBteXtg) builds behind it, in a
   private repo for now. Taken around the world.
   [how it works, with CC on](https://www.youtube.com/watch?v=gKP3OBteXtg) ·
   [the whole stack in 30 seconds](https://www.youtube.com/watch?v=6b-9dK5atUs) ·

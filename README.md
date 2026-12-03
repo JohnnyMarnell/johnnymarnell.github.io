@@ -67,7 +67,8 @@ at Spotify in the Advertising Business Unit, and did the 0️⃣-1️⃣ Foundin
   by OSC mappings, and MIDI SysEx realtime feedback (need to update codebase). That's allowed me to build my Raspberry
   Pi looper
           [video](https://www.youtube.com/watch?v=gKP3OBteXtg).
-  Source control plus custom EEL, JSFX, Lua and OSC REAPER builds, in a private repo for now.
+  Source control plus custom EEL, JSFX, Lua and OSC
+  [REAPER](https://www.youtube.com/watch?v=gKP3OBteXtg) builds, in a private repo for now.
 
 - [**Ableton Live HTTP REST API**](https://www.youtube.com/watch?v=xfeG9-BbLko)
   Prototype of hacking a `SocketServer` into Ableton's undocumented, unofficial python-subsystem and API, for external control (e.g. from a custom web UI)
