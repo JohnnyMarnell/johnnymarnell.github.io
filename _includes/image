@@ -24,7 +24,7 @@
   rather than to a broken page.
 {%- endcomment -%}
 
-{%- assign known = "src,orientation,portrait,aspect,alt" | split: "," -%}
+{%- assign known = "src,orientation,portrait,aspect,alt,spotlight,caption" | split: "," -%}
 {%- assign unknown = "" -%}
 {%- for pair in include -%}
   {%- unless known contains pair[0] -%}
@@ -75,11 +75,15 @@
     {%- assign auto = true -%}
   {%- endif -%}
 
+{%- assign ap = aspect | split: ":" -%}
+{%- assign ratio = ap[0] | times: 1.0 | divided_by: ap[1] | round: 4 -%}
 <a class="tile" data-tile data-kind="image"
    data-slug="{{ img_slug }}"
    data-orientation="{{ orientation }}" data-aspect="{{ aspect }}"
    data-caption="{{ alt | escape }}"
-   style="--media-aspect: {{ aspect | replace: ':', ' / ' }}"
+   {% if include.spotlight %}data-spotlight {% endif -%}
+   style="--media-ratio: {{ ratio }}"
+   data-ratio="{{ ratio }}"
    {% if auto %}data-orientation-auto {% endif -%}
    {% if unknown != "" %}data-unknown-params="{{ unknown | strip }}" {% endif -%}
    href="{{ img_path | relative_url }}"
@@ -87,5 +91,6 @@
   <span class="tile__ambient" style="--poster: url('{{ img_path | relative_url }}')" aria-hidden="true"></span>
   <img class="tile__media" data-media src="{{ img_path | relative_url }}"
        alt="{{ alt | escape }}" loading="lazy" decoding="async">
+  <span class="tile__caption">{{ include.caption | default: alt | escape }}</span>
 </a>
 {%- endif -%}

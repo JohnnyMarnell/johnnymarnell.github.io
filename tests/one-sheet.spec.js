@@ -148,6 +148,158 @@ test.describe("the reel", () => {
   });
 });
 
+test.describe("tiles", () => {
+  /*
+   * The caption regression, which a person caught and this suite did not.
+   * The tiles go down to 170x95 on a phone and the captions started life as
+   * the full share-page titles — sentences — so 15 of 41 were clipped
+   * mid-word on desktop and 33 of 41 on a phone, covering up to 54% of the
+   * picture. Both galleries, both viewports, every tile: a label that does not
+   * fit is not a label.
+   */
+  for (const gallery of ["/1/", "/led/"]) {
+    test(`${gallery} captions fit the tile they are on`, async ({ page }) => {
+      await stubYouTube(page);
+      await page.goto(gallery);
+      await page.waitForSelector(".gallery__col");
+
+      const bad = await page.evaluate(() =>
+        [...document.querySelectorAll(".tile__caption")].flatMap((c) => {
+          const tile = c.closest("[data-tile]");
+          const cb = c.getBoundingClientRect();
+          const tb = tile.getBoundingClientRect();
+          const why = [];
+          if (c.scrollHeight > c.clientHeight + 1) why.push("clipped mid-text");
+          if (c.scrollWidth > c.clientWidth + 1) why.push("runs off sideways");
+          if (cb.height > tb.height * 0.5) why.push(`covers ${Math.round((cb.height / tb.height) * 100)}%`);
+          if (cb.width > tb.width + 1) why.push("wider than its tile");
+          return why.length ? [`${tile.dataset.slug}: ${why.join(", ")}`] : [];
+        }),
+      );
+      expect(bad, "captions that do not fit").toEqual([]);
+    });
+  }
+
+  test("every tile is the shape of what is inside it", async ({ page }) => {
+    /*
+     * The tiles used to be 16:9, or 1.5x that if the clip was vertical. Only
+     * 17 of these 41 are actually 16:9 and 10 are 9:16; the rest are 4:3, 1:1,
+     * 2436x1440. Since a YouTube poster is a 16:9 composite with the real
+     * frame centred in it, a tile cut to the content's own ratio crops to that
+     * frame exactly — which is the whole reason `just media` now records real
+     * dimensions instead of one bit of orientation.
+     */
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector(".gallery__col");
+
+    const off = await page.evaluate(() => {
+      const cs = getComputedStyle(document.querySelector("[data-gallery]"));
+      const lo = parseFloat(cs.getPropertyValue("--tile-min-ratio"));
+      const hi = parseFloat(cs.getPropertyValue("--tile-max-ratio"));
+      return [...document.querySelectorAll("[data-tile]")].flatMap((t) => {
+        const want = Math.min(Math.max(Number(t.dataset.ratio), lo), hi);
+        const box = t.getBoundingClientRect();
+        const got = box.width / box.height;
+        const err = Math.abs(got - want) / want;
+        return err > 0.02 ? [`${t.dataset.slug}: wanted ${want.toFixed(3)}, got ${got.toFixed(3)}`] : [];
+      });
+    });
+    expect(off, "tiles whose box does not match their content").toEqual([]);
+
+    // And the ratios are real, not two guesses repeated.
+    const ratios = await page.$$eval("[data-tile]", (els) => [...new Set(els.map((e) => e.dataset.ratio))]);
+    expect(ratios.length, `only ${ratios.length} distinct shapes — are real dimensions being used?`)
+      .toBeGreaterThan(8);
+  });
+
+  test("the spotlights are a few, not a decoration on everything", async ({ page }) => {
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector("[data-tile]");
+    const all = await page.locator("[data-tile]").count();
+    const lit = await page.locator("[data-tile][data-spotlight]").count();
+    expect(lit).toBeGreaterThan(0);
+    expect(lit, `${lit} of ${all} tiles are spotlit`).toBeLessThan(all / 4);
+  });
+});
+
+test.describe("opening the viewer", () => {
+  test("a hover preview plays, and never resizes the tile", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "mouse only — a touch screen reports hover for a tap");
+    /*
+     * The flicker loop this guards: a tile that grows under the cursor pushes
+     * its own edge past the pointer, which fires mouseleave, which shrinks it,
+     * which fires mouseenter. Nothing about a hover may change geometry.
+     */
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector(".gallery__col");
+
+    const tile = page.locator("[data-tile][data-yt]").first();
+    await tile.scrollIntoViewIfNeeded(); // hovering scrolls, which moves the box
+    const size = async () => {
+      const b = await tile.boundingBox();
+      return { w: Math.round(b.width), h: Math.round(b.height), x: Math.round(b.x) };
+    };
+    const before = await size();
+    await tile.hover();
+    await expect(tile.locator(".tile__preview")).toHaveCount(1, { timeout: 4000 });
+    expect(await size(), "hover must not resize or shift the tile").toEqual(before);
+
+    await page.mouse.move(2, 2);
+    await expect(page.locator(".tile__preview")).toHaveCount(0, { timeout: 4000 });
+  });
+
+  test("a link in the prose opens the clip without losing your place", async ({ page }) => {
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector(".gallery__col");
+
+    const link = page.locator('.sheet-links a[href*="watch?v=wihCkwniqwU"]').first();
+    await link.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before, "the link should be well down the page").toBeGreaterThan(200);
+
+    await link.click();
+    await expect(page.locator("[data-lightbox]")).toBeVisible();
+    const i = await page.locator("[data-tile][data-yt='wihCkwniqwU']").getAttribute("data-order");
+    await expect(page.locator("[data-slide]")).toHaveAttribute("data-index", i);
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-lightbox]")).toBeHidden();
+    const after = await page.evaluate(() => window.scrollY);
+    expect(Math.abs(after - before), `scroll moved ${before} -> ${after}`).toBeLessThan(4);
+  });
+
+  test("a card at the top opens its clip", async ({ page }) => {
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector(".gallery__col");
+    await page.locator('.sheet-stats a[href*="Kg0VKvDbvkU"]').click();
+    await expect(page.locator("[data-lightbox]")).toBeVisible();
+    const i = await page.locator("[data-tile][data-yt='Kg0VKvDbvkU']").getAttribute("data-order");
+    await expect(page.locator("[data-slide]")).toHaveAttribute("data-index", i);
+  });
+
+  test("a link to something not in the set is left alone", async ({ page }) => {
+    // The delegation must not swallow every YouTube link on the page.
+    await stubYouTube(page);
+    await page.goto(PAGE);
+    await page.waitForSelector("[data-tile]");
+    const stray = await page.evaluate(() => {
+      const ids = new Set([...document.querySelectorAll("[data-tile][data-yt]")].map((t) => t.dataset.yt));
+      return [...document.querySelectorAll('.sheet-links a[href*="youtu"]')]
+        .map((a) => a.getAttribute("href"))
+        .filter((h) => {
+          const id = /(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/.exec(h)?.[1];
+          return id && !ids.has(id);
+        });
+    });
+    expect(stray.length, "the page should link clips that are not tiles too").toBeGreaterThan(0);
+  });
+});
+
 test.describe("poster chain", () => {
   /*
    * The regression this page found. i.ytimg.com answers a size it does not
@@ -170,7 +322,10 @@ test.describe("poster chain", () => {
     // reverse order of registration.
     await page.route(/i\.ytimg\.com\/vi\/[^/]+\/maxresdefault\.jpg/, (route) =>
       route.fulfill({ status: 404, contentType: "image/svg+xml", body: svg(120, 90) }));
-    await page.route(/i\.ytimg\.com\/vi\/[^/]+\/sddefault\.jpg/, (route) =>
+    // Every size below it, so a tile that takes two steps (an `error` and a
+    // `load` can both fire for the same 404) still lands somewhere real
+    // instead of on stubYouTube's 1x1 catch-all, which would read as the bug.
+    await page.route(/i\.ytimg\.com\/vi\/[^/]+\/(?:sddefault|hqdefault|mqdefault)\.jpg/, (route) =>
       route.fulfill({ status: 200, contentType: "image/svg+xml", body: svg(640, 480) }));
 
     await page.goto(PAGE);
@@ -181,16 +336,17 @@ test.describe("poster chain", () => {
       .poll(
         async () =>
           page.$$eval("[data-tile][data-yt] [data-media]", (els) =>
-            els.filter((i) => i.naturalWidth > 0 && i.naturalWidth <= 120).length),
+            // `complete` matters: a lazy image still in flight already reports
+            // the stub's naturalWidth, and counting those made this fail on
+            // the phone project for five tiles that were simply mid-load.
+            els.filter((i) => i.complete && i.naturalWidth > 0 && i.naturalWidth <= 120).length),
         { message: "tiles still showing the 120x90 stub", timeout: 10_000 },
       )
       .toBe(0);
 
-    const used = await page.$$eval("[data-tile][data-yt] [data-media]", (els) =>
-      els.map((i) => i.currentSrc.split("/").pop()));
-    expect(new Set(used), "every tile should have stepped past maxresdefault").toEqual(
-      new Set(["sddefault.jpg"]),
-    );
+    const stuck = await page.$$eval("[data-tile][data-yt] [data-media]", (els) =>
+      els.filter((i) => i.complete && /maxresdefault\.jpg$/.test(i.currentSrc)).map((i) => i.currentSrc));
+    expect(stuck, "tiles still pointing at the size that 404'd").toEqual([]);
   });
 
   test("the chain the markup emits skips hq720", async ({ request }) => {
@@ -211,9 +367,100 @@ test.describe("poster chain", () => {
   });
 });
 
+test.describe("sound", () => {
+  /*
+   * "Is there any way to not have to keep clicking the unmute button."
+   *
+   * Two things in our control, and one that is not. Not in our control: on
+   * iOS, and in Safari without a per-site Auto-Play allowance, an embed is
+   * refused sound until the visitor taps the player, and no parameter changes
+   * that — the iframe already carries `allow="autoplay"`, which is the only
+   * lever a page has. What *was* ours, and is what these pin:
+   */
+
+  test("a slow video keeps its sound — only a refused one gets muted", async ({ page }) => {
+    /*
+     * The watchdog mutes 1.2s in, on the theory that a video which has not
+     * started was refused sound. Refused and merely slow look identical from
+     * the outside, and most embeds on a real connection take longer than
+     * 1.2s — so this muted nearly everything and put the sound button back up
+     * every time. The player can tell them apart: BUFFERING means it accepted
+     * and is loading; UNSTARTED or CUED after an explicit play means it said
+     * no. `slow-start` is the accepted-but-slow case.
+     */
+    await stubYouTube(page, { mode: "slow-start" });
+    await page.goto(PAGE);
+    await page.waitForSelector("[data-tile]");
+    await page.locator("[data-tile][data-yt]").first().click();
+
+    await page.waitForTimeout(1800); // past the retry, before it reaches PLAYING
+    expect(
+      await page.evaluate(() => window.__yt.calls.filter((c) => c.fn === "mute").length),
+      "a buffering video must not be muted",
+    ).toBe(0);
+
+    await expect(page.locator("[data-slide]")).toHaveAttribute("data-state", "playing", { timeout: 6000 });
+    await expect(page.locator('[data-action="unmute"]'), "sound button should never have appeared").toBeHidden();
+    expect(await page.evaluate(() => window.__yt.players.at(-1).muted)).toBe(false);
+  });
+
+  test("a refused video is still muted, so it plays at all", async ({ page }) => {
+    // The other half: the fallback has to survive, or a browser that really
+    // does refuse leaves a dead player and a spinner.
+    await stubYouTube(page, { mode: "autoplay-blocked" });
+    await page.goto(PAGE);
+    await page.waitForSelector("[data-tile]");
+    await page.locator("[data-tile][data-yt]").first().click();
+
+    await expect(page.locator("[data-slide]")).toHaveAttribute("data-state", "playing", { timeout: 9000 });
+    expect(await page.evaluate(() => window.__yt.players.at(-1).muted), "muted to get going").toBe(true);
+    await expect(page.locator('[data-action="unmute"]'), "and the sound offered back").toBeVisible();
+  });
+
+  test("turning the sound on is remembered for the rest of the tab", async ({ page }) => {
+    /*
+     * It used to be remembered only as "this browser refused", cleared by the
+     * unmute — and that flag lived in sessionStorage while the unmute did not,
+     * so the next page load in the same tab started muted again. Every deep
+     * link, every reload, another click. Now the unlock is what persists.
+     */
+    await stubYouTube(page, { mode: "autoplay-blocked" });
+    await page.goto(PAGE);
+    await page.waitForSelector("[data-tile]");
+    await page.locator("[data-tile][data-yt]").first().click();
+    await expect(page.locator('[data-action="unmute"]')).toBeVisible();
+    await page.locator('[data-action="unmute"]').click();
+
+    expect(await page.evaluate(() => sessionStorage.getItem("led-gallery:sound-unlocked")))
+      .toBe("1");
+
+    /*
+     * Visit the gallery again, rather than reload(): opening a clip puts its
+     * own URL in the address bar, so a reload lands on the share page, which
+     * opens the viewer on arrival by design and leaves nothing to click.
+     */
+    await page.goto(PAGE);
+    // And wait for the masonry to have packed, not merely for a tile to
+    // exist — every tile moves when the columns are built, so clicking too
+    // early retries against a target that keeps shifting.
+    await page.waitForSelector(".gallery__col");
+    await expect(page.locator("[data-gallery]")).toHaveAttribute("data-masonry", "js");
+    await page.locator("[data-tile][data-yt]").first().click();
+    await page.waitForTimeout(300);
+    expect(
+      await page.evaluate(() => window.__yt.calls.find((c) => c.fn === "construct")?.muted),
+      "the player should still be built with sound on after a reload",
+    ).toBe(false);
+  });
+});
+
 test.describe("link previews", () => {
   test("every clip has a page of its own, naming that clip", async ({ request }) => {
-    const { found } = await tiles(request);
+    const { found, html } = await tiles(request);
+    const lede = decode(
+      (html.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "").replace(/<[^>]+>/g, ""),
+    ).replace(/\s+/g, " ").trim();
+    expect(lede.length, "the page should open with a paragraph").toBeGreaterThan(40);
     for (const tile of found) {
       const res = await request.get(`${PAGE}${tile.slug}/`);
       expect(res.status(), `/1/${tile.slug}/ should be a real page`).toBe(200);
@@ -223,8 +470,9 @@ test.describe("link previews", () => {
       expect(decode(meta["og:title"]), `${tile.slug} og:title`).toBe(tile.caption);
       expect(meta["og:url"], `${tile.slug} og:url`).toBe(`${SITE}/1/${tile.slug}/`);
       expect(meta["twitter:card"], `${tile.slug} card size`).toBe("summary_large_image");
-      // The page's own opening line, so there is nothing extra to write per clip.
-      expect(meta["og:description"], `${tile.slug} description`).toContain("K-pop");
+      // The page's own opening line, whatever it currently says — hard-coding a
+      // word of the copy just breaks the suite the next time the copy changes.
+      expect(meta["og:description"], `${tile.slug} description`).toBe(lede);
       expect(html, `${tile.slug} should still be the whole page`).toContain("data-tile");
       expect(html, `${tile.slug} should not be a redirect stub`).not.toMatch(/http-equiv="refresh"/i);
     }

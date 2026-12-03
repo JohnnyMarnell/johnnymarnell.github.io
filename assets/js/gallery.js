@@ -236,8 +236,9 @@
    * Item 1..N therefore fill the first row across, and every column still packs
    * to its own height with no gaps and nothing stretched.
    *
-   * Heights are computed rather than measured — a tile is either 16:9 or
-   * `--portrait-scale` times that — so there is no read-back of layout in the
+   * Heights are computed rather than measured — each tile carries its content's
+   * real ratio in data-ratio, clamped by the same two custom properties the
+   * stylesheet clamps with — so there is no read-back of layout in the
    * placement loop.
    */
   let columnCount = 0;
@@ -246,7 +247,8 @@
     const cs = getComputedStyle(gallery);
     const gap = parseFloat(cs.getPropertyValue("--tile-gap")) || 14;
     const min = parseFloat(cs.getPropertyValue("--col-min")) || 240;
-    const scale = parseFloat(cs.getPropertyValue("--portrait-scale")) || 1.5;
+    const minRatio = parseFloat(cs.getPropertyValue("--tile-min-ratio")) || 0.5625;
+    const maxRatio = parseFloat(cs.getPropertyValue("--tile-max-ratio")) || 1.9;
     const width = gallery.clientWidth;
     if (!width) return; // display:none, or not laid out yet
 
@@ -269,8 +271,9 @@
       // Strictly shorter, so equal columns fill left to right.
       for (let i = 1; i < cols; i++) if (heights[i] < heights[best] - 0.5) best = i;
       columns[best].appendChild(tile);
-      const ratio = tile.dataset.orientation === "portrait" ? (9 / 16) * scale : 9 / 16;
-      heights[best] += colWidth * ratio + gap;
+      // Same clamp as the stylesheet, so the predicted height is the real one.
+      const r = Number(tile.dataset.ratio) || 16 / 9;
+      heights[best] += colWidth / Math.min(Math.max(r, minRatio), maxRatio) + gap;
     });
 
     gallery.replaceChildren(...columns);
@@ -302,6 +305,16 @@
    */
   const SOUND_PREF = "led-gallery:sound";
   const MUTED_FALLBACK = "led-gallery:autoplay-needs-mute";
+  /*
+   * Set the moment the visitor turns the sound on by hand, and never unset.
+   * Without it the retry below re-muted them: the watchdog fires 1.2s after a
+   * slide starts loading and mutes anything not yet PLAYING, which on a
+   * 41-clip reel is most slides — so the sound button came back on nearly
+   * every advance and had to be clicked again, and again. Once somebody has
+   * said they want sound, a slow-starting video is not evidence that the
+   * browser refused.
+   */
+  const SOUND_UNLOCKED = "led-gallery:sound-unlocked";
 
   const readPref = (store, key, dflt) => {
     try { return window[store].getItem(key) ?? dflt; } catch { return dflt; }
@@ -312,7 +325,8 @@
 
   let soundWanted = readPref("localStorage", SOUND_PREF, "1") !== "0";
   let mustStartMuted = readPref("sessionStorage", MUTED_FALLBACK, "0") === "1";
-  const startMuted = () => mustStartMuted || !soundWanted;
+  let soundUnlocked = readPref("sessionStorage", SOUND_UNLOCKED, "0") === "1";
+  const startMuted = () => (mustStartMuted && !soundUnlocked) || !soundWanted;
 
   function rememberMuteFallback(needed) {
     mustStartMuted = needed;
@@ -448,6 +462,7 @@
   let player = null;
   let ready = false;
   let opener = null;
+  let scrollWas = null; // page position to restore when the viewer closes
   let timers = [];
   let playerInline = true; // false once expand has handed it to iOS's player
   let swallowClick = false; // a swipe's trailing click is not a tap
@@ -511,6 +526,20 @@
       // anything, and poking playVideo() at one would only paper over the stall
       // the second timer is there to report.
       if (mine !== generation || state() === "playing" || !ready || !player) return;
+      /*
+       * Only mute if the embed was actually *refused*, not merely slow.
+       * Those look identical from here — nothing is playing yet — but the
+       * player distinguishes them: BUFFERING means it accepted and is
+       * loading, while UNSTARTED or CUED after an explicit playVideo() means
+       * it declined. Muting on "slow" is what made the sound button come back
+       * on nearly every slide of a 41-clip reel, because most embeds take
+       * longer than 1.2s to start; muting on "refused" is the fallback that
+       * stops a silent dead player, and still has to happen.
+       */
+      let youtubeState = -1;
+      try { youtubeState = player.getPlayerState?.() ?? -1; } catch { youtubeState = -1; }
+      const refused = youtubeState === -1 || youtubeState === 5; // UNSTARTED / CUED
+      if (!refused) return;
       try {
         if (!player.isMuted()) {
           rememberMuteFallback(true);
@@ -561,10 +590,13 @@
           syncMuteButton();
           target.playVideo();
         },
-        onStateChange: ({ data }) => {
+        onStateChange: ({ data, target }) => {
           if (data === YT.PlayerState.PLAYING) {
             clearTimers();
             setState("playing");
+            // It played with sound, so this tab's browser is not refusing
+            // after all — drop the assumption rather than carrying it.
+            try { if (!target.isMuted()) rememberMuteFallback(false); } catch { /* ignore */ }
             syncMuteButton();
           } else if (data === YT.PlayerState.ENDED) {
             advance("video");
@@ -724,9 +756,17 @@
    * show, not a single slide). `fromHistory` means the address bar is already
    * on the entry we want, so touching it again would be wrong.
    */
-  function open(i, { cycle = false, fromHistory = false } = {}) {
-    opener = tiles[i] ?? null;
+  function open(i, { cycle = false, fromHistory = false, from = null } = {}) {
+    opener = from ?? tiles[i] ?? null;
     autoCycle = cycle;
+    stopPreview();
+    /*
+     * `body { overflow: hidden }` keeps the page from scrolling behind the
+     * viewer, and browsers do not agree on whether the position survives it.
+     * Record it and put it back on close: opening a clip from a link halfway
+     * down a long page must not cost the reader their place.
+     */
+    scrollWas = window.scrollY;
     root.hidden = false;
     document.body.classList.add("lightbox-open");
 
@@ -746,7 +786,50 @@
     }
 
     show(i);
+    zoomFrom(from ?? tiles[i]);
     $('[data-action="close"]').focus({ preventScroll: true });
+  }
+
+  /*
+   * Open as a zoom out of the thing that was clicked, rather than a cut. FLIP:
+   * the slide is already in its final place by now, so measure that, measure
+   * where the tile is, and animate the difference away. Transform only — no
+   * layout is touched, so this cannot shift the page behind it.
+   *
+   * Skipped for anything offscreen or zero-sized (a link in a bullet list that
+   * scrolled past, say): zooming out of a point the reader cannot see reads as
+   * a glitch, and a plain fade is the honest answer there.
+   */
+  function zoomFrom(el) {
+    if (!el || reduceMotion || !slide.animate) return;
+    const a = el.getBoundingClientRect();
+    if (!a.width || !a.height) return;
+    if (a.bottom < 0 || a.top > window.innerHeight) return;
+
+    requestAnimationFrame(() => {
+      const b = slide.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+      const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+      /*
+       * `data-zooming` while it runs. The slide is genuinely smaller and
+       * somewhere else for these 280ms, so anything that measures it — a spec
+       * asserting the slide fills a phone, say — has to be able to wait for
+       * the end rather than catch it mid-flight.
+       */
+      root.dataset.zooming = "";
+      const anim = slide.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width}, ${a.height / b.height})` },
+          { transform: "none" },
+        ],
+        { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.25, 1)" },
+      );
+      root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+      const done = () => delete root.dataset.zooming;
+      anim.addEventListener("finish", done, { once: true });
+      anim.addEventListener("cancel", done, { once: true });
+    });
   }
 
   function close({ fromHistory = false } = {}) {
@@ -771,6 +854,10 @@
 
     opener?.focus({ preventScroll: true });
     opener = null;
+    if (scrollWas !== null && Math.abs(window.scrollY - scrollWas) > 1) {
+      window.scrollTo({ top: scrollWas, behavior: "auto" });
+    }
+    scrollWas = null;
   }
 
   /*
@@ -937,7 +1024,9 @@
 
   function turnSoundOn() {
     soundWanted = true;
+    soundUnlocked = true;
     writePref("localStorage", SOUND_PREF, "1");
+    writePref("sessionStorage", SOUND_UNLOCKED, "1");
     rememberMuteFallback(false);
     try { player?.unMute(); player?.playVideo(); } catch { /* ignore */ }
     syncMuteButton();
@@ -1100,6 +1189,100 @@
     img.addEventListener("error", step);
     img.addEventListener("load", check);
     if (img.complete) check();
+  });
+
+  /* --------------------------------------------------- hover previews --- */
+
+  /*
+   * Hover a tile on a real pointer and the clip itself starts playing in it,
+   * muted. A poster tells you the colour of a thing; three seconds of it tells
+   * you what it is, which on a page of forty is the difference between
+   * scanning and guessing.
+   *
+   * The rules are all about not being annoying:
+   *   - mouse only. `(hover: hover) and (pointer: fine)` — a touch screen
+   *     reports hover for a tap, which would mean every tap loaded an embed.
+   *   - a dwell first, so dragging the pointer across the grid on the way
+   *     somewhere else loads nothing at all.
+   *   - one at a time, and gone on leave.
+   *   - never while the viewer is open, and never under reduced motion.
+   *
+   * And the tile does not change size, here or in the stylesheet. A tile that
+   * grows under the cursor can push its own edge past the pointer, which fires
+   * mouseleave, which shrinks it, which fires mouseenter: the flicker loop
+   * that makes hover previews feel broken. Everything that moves is inside
+   * `overflow: hidden`.
+   */
+  const HOVER_DWELL_MS = 420;
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  let previewTile = null;
+  let previewTimer = 0;
+
+  function stopPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = 0;
+    if (!previewTile) return;
+    previewTile.classList.remove("is-previewing");
+    previewTile.querySelector(".tile__preview")?.remove();
+    previewTile = null;
+  }
+
+  function startPreview(tile) {
+    const id = tile.dataset.yt;
+    if (!id || !root.hidden || previewTile === tile) return;
+    stopPreview();
+
+    const frame = document.createElement("iframe");
+    frame.className = "tile__preview";
+    frame.setAttribute("tabindex", "-1");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("allow", "autoplay; encrypted-media");
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    // Muted and loop: a preview, not a performance. `playlist=<id>` is what
+    // makes `loop=1` work for a single video — on its own it is a no-op.
+    frame.src =
+      `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` +
+      `?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&loop=1&modestbranding=1` +
+      `&iv_load_policy=3&disablekb=1&playlist=${encodeURIComponent(id)}`;
+    tile.appendChild(frame);
+    tile.classList.add("is-previewing");
+    previewTile = tile;
+  }
+
+  if (canHover && !reduceMotion) {
+    tiles.forEach((tile) => {
+      if (!tile.dataset.yt) return; // photos have nothing to play
+      tile.addEventListener("mouseenter", () => {
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(() => startPreview(tile), HOVER_DWELL_MS);
+      });
+      tile.addEventListener("mouseleave", stopPreview);
+    });
+    window.addEventListener("blur", stopPreview);
+  }
+
+  /* ------------------------------------------------- links into the set --- */
+
+  /*
+   * A YouTube link anywhere else on the page — a bullet, one of the cards at
+   * the top — opens the clip in this viewer instead of navigating away, as
+   * long as the set actually contains it. Falls through to the real link for
+   * anything it does not (someone else's video), for a modified click, and
+   * with scripts off, so the href stays the truth.
+   */
+  const YT_LINK = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const link = e.target.closest?.("a[href]");
+    if (!link || gallery.contains(link)) return; // tiles have their own handler
+    const id = YT_LINK.exec(link.getAttribute("href") || "")?.[1];
+    if (!id) return;
+    const i = tiles.findIndex((t) => t.dataset.yt === id);
+    if (i < 0) return;
+    e.preventDefault();
+    open(i, { from: link });
   });
 
   /* ----------------------------------------------------- arriving by link --- */

@@ -42,7 +42,7 @@
   (320x180) is the last resort, being the only one that always exists.
 {%- endcomment -%}
 
-{%- assign known = "id,orientation,portrait,aspect,alt,duration" | split: "," -%}
+{%- assign known = "id,orientation,portrait,aspect,alt,duration,spotlight,caption" | split: "," -%}
 {%- assign unknown = "" -%}
 {%- for pair in include -%}
   {%- unless known contains pair[0] -%}
@@ -76,14 +76,25 @@
   {%- assign unresolved = true -%}
 {%- endif -%}
 
+{%- assign ap = aspect | split: ":" -%}
+{%- assign ratio = ap[0] | times: 1.0 | divided_by: ap[1] | round: 4 -%}
 {%- assign alt = include.alt | default: "LED video" -%}
+{%- comment -%}
+  The on-tile label. Defaults to the caption, which is also what a share page
+  and the lightbox use; `caption=` overrides it for the few whose full title is
+  a sentence and a half. Kept separate so the shareable name of a clip never
+  has to be shortened to fit a tile.
+{%- endcomment -%}
+{%- assign caption = include.caption | default: alt -%}
 {%- assign base = "https://i.ytimg.com/vi/" | append: vid -%}
 
 <a class="tile" data-tile data-kind="video" data-yt="{{ vid }}"
    data-slug="{{ vid }}"
    data-orientation="{{ orientation }}" data-aspect="{{ aspect }}"
    data-caption="{{ alt | escape }}"
-   style="--media-aspect: {{ aspect | replace: ':', ' / ' }}"
+   {% if include.spotlight %}data-spotlight {% endif -%}
+   style="--media-ratio: {{ ratio }}"
+   data-ratio="{{ ratio }}"
    {% if unknown != "" %}data-unknown-params="{{ unknown | strip }}" {% endif -%}
    {% if unresolved %}data-orientation-unresolved="{{ vid }}" {% endif %}
    href="https://www.youtube.com/watch?v={{ vid }}"
@@ -97,4 +108,5 @@
     <svg viewBox="0 0 68 48" aria-hidden="true"><path fill="#f00" d="M66.5 7.7a8 8 0 0 0-5.6-5.7C55.8.6 34 .6 34 .6s-21.8 0-26.9 1.4a8 8 0 0 0-5.6 5.7A84 84 0 0 0 .1 24a84 84 0 0 0 1.4 16.3 8 8 0 0 0 5.6 5.6C12.2 47.4 34 47.4 34 47.4s21.8 0 26.9-1.5a8 8 0 0 0 5.6-5.6A84 84 0 0 0 68 24a84 84 0 0 0-1.5-16.3z"/><path fill="#fff" d="M45 24 27 14v20z"/></svg>
   </span>
   {%- if include.duration %}<span class="tile__duration">{{ include.duration }}</span>{% endif -%}
+  <span class="tile__caption">{{ caption | escape }}</span>
 </a>

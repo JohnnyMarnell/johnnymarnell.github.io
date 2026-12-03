@@ -24,13 +24,39 @@ test("every tile declares its orientation, and the vertical videos are portrait"
   for (const id of LANDSCAPE) expect(byId[id], `${id} should be landscape`).toBe("landscape");
 });
 
-test("a portrait tile is taller than a landscape tile, but no more than 2x", async ({ page }) => {
+test("a tile is the shape of its content, floored at 9:16", async ({ page }) => {
+  /*
+   * This used to assert a portrait tile was at most 2x a landscape one, which
+   * was a property of the old geometry rather than of anything worth keeping:
+   * tiles were 16:9, or `--portrait-scale` (1.5) times that height, and the
+   * poster was cropped to fit whatever shape that produced. Tiles now carry
+   * their content's real ratio, so a true 9:16 clip beside a true 16:9 one is
+   * 3.16x its height — correct, and the point.
+   *
+   * What is still worth pinning is the floor: without it a 1170x2532 phone
+   * video would be 2.2x its own column width.
+   */
   const h = async (sel) => (await page.locator(sel).first().boundingBox()).height;
   const portrait = await h('[data-tile][data-orientation="portrait"]');
   const landscape = await h('[data-tile][data-orientation="landscape"]');
   const ratio = portrait / landscape;
   expect(ratio, `portrait/landscape tile height ratio was ${ratio.toFixed(3)}`).toBeGreaterThan(1);
-  expect(ratio, `portrait/landscape tile height ratio was ${ratio.toFixed(3)}`).toBeLessThanOrEqual(2);
+  expect(ratio, `portrait/landscape tile height ratio was ${ratio.toFixed(3)}`).toBeLessThanOrEqual(3.3);
+
+  const off = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector("[data-gallery]"));
+    const lo = parseFloat(cs.getPropertyValue("--tile-min-ratio"));
+    const hi = parseFloat(cs.getPropertyValue("--tile-max-ratio"));
+    return [...document.querySelectorAll("[data-tile]")].flatMap((t) => {
+      const want = Math.min(Math.max(Number(t.dataset.ratio), lo), hi);
+      const b = t.getBoundingClientRect();
+      const got = b.width / b.height;
+      return Math.abs(got - want) / want > 0.02
+        ? [`${t.dataset.slug}: wanted ${want.toFixed(3)}, got ${got.toFixed(3)}`]
+        : [];
+    });
+  });
+  expect(off, "tiles whose box does not match their content").toEqual([]);
 });
 
 test("portrait tiles stay portrait on a phone", async ({ page }, testInfo) => {
