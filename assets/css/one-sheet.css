@@ -1,0 +1,362 @@
+/*
+ * /1 — the one sheet. Chrome only: the tiles, the masonry and the lightbox all
+ * come from gallery.css, which loads first (see _layouts/sheet.html), so
+ * anything here that shares a selector with it wins on source order alone.
+ *
+ * The register is the theme's: Monaco, #151515, the #b5e853 green and the
+ * #63c0f5 link blue that jekyll-theme-hacker already uses. Nothing here
+ * introduces a second palette — it just leans on that one harder.
+ */
+
+/* ------------------------------------------------------------------ hero --- */
+
+.sheet-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 28px;
+  padding: 22px 20px 0;
+  border: 1px dashed #b5e853;
+  border-radius: 3px;
+  background:
+    radial-gradient(120% 140% at 10% -20%, rgb(181 232 83 / 10%), transparent 60%),
+    rgb(0 0 0 / 45%);
+}
+
+/*
+ * Scanlines. Pure decoration, so it is a pseudo-element with pointer-events
+ * off rather than anything the text has to live inside. 3px pitch: at 2px it
+ * moirés against the font's own stems on a retina screen.
+ */
+.sheet-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(rgb(0 0 0 / 28%) 0 1px, transparent 1px 3px);
+}
+
+.sheet-hero__strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: 0 0 10px;
+  color: #7f9c3f;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.sheet-hero__strip span + span::before {
+  content: "//";
+  margin-right: 14px;
+  opacity: 0.5;
+}
+
+/*
+ * The name. clamp() keeps it on one line from 320px up — a wrapped title would
+ * break the glitch layers below, which are absolutely positioned copies of it
+ * and cannot know where it broke.
+ */
+.sheet-hero__name {
+  position: relative;
+  margin: 0 0 6px;
+  color: #b5e853;
+  font-size: clamp(1.55rem, 8.4vw, 3.4rem);
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 0 18px rgb(181 232 83 / 35%);
+}
+
+/*
+ * Chromatic-aberration glitch: two offset copies of the text, each clipped to
+ * one half, nudged apart for a few frames at a time. steps(1) so it snaps
+ * rather than slides — a smooth tween reads as a wobble, not a glitch. The
+ * copies are aria-hidden by construction (generated content is not in the
+ * accessibility tree) and sit under the real text.
+ */
+.sheet-hero__name::before,
+.sheet-hero__name::after {
+  content: attr(data-glitch);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sheet-hero__name::before {
+  color: #ff2f87;
+  clip-path: inset(0 0 52% 0);
+  animation: sheet-glitch-top 7s steps(1) infinite;
+}
+
+.sheet-hero__name::after {
+  color: #35d6f5;
+  clip-path: inset(48% 0 0 0);
+  animation: sheet-glitch-bottom 7s steps(1) infinite;
+}
+
+/* Mostly still: the point is that it is almost always registered. */
+@keyframes sheet-glitch-top {
+  0%, 86%, 100% { transform: none; }
+  87% { transform: translate(-3px, -2px); }
+  89% { transform: translate(2px, 1px); }
+  91% { transform: translate(-2px, 0); }
+  93% { transform: none; }
+}
+
+@keyframes sheet-glitch-bottom {
+  0%, 86%, 100% { transform: none; }
+  87% { transform: translate(3px, 2px); }
+  89% { transform: translate(-2px, -1px); }
+  91% { transform: translate(2px, 0); }
+  93% { transform: none; }
+}
+
+.sheet-hero__sub {
+  margin: 0 0 14px;
+  color: #cfcfcf;
+  font-size: 13px;
+}
+
+.sheet-hero__sub b { color: #b5e853; font-weight: normal; }
+
+/* ---------------------------------------------------------------- ticker --- */
+
+/*
+ * The run holds the list twice and travels exactly -50%, so the loop is
+ * seamless with no measurement and no JS. Duplicated in the markup rather than
+ * cloned at runtime for the same reason the gallery is server-rendered: with
+ * scripts off it still reads as a strip of words.
+ */
+.sheet-ticker {
+  position: relative;
+  overflow: hidden;
+  margin: 0 -20px;
+  padding: 7px 0;
+  border-top: 1px dashed rgb(181 232 83 / 35%);
+  /* Fade the words out at both edges instead of chopping them off. Safari
+     still wants the prefix, and this page is read on a phone more than not. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.sheet-ticker__run {
+  display: flex;
+  width: max-content;
+  animation: sheet-ticker 42s linear infinite;
+}
+
+.sheet-ticker__run span {
+  padding: 0 16px;
+  color: #8aa85a;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sheet-ticker__run span::after {
+  content: "·";
+  margin-left: 16px;
+  opacity: 0.45;
+}
+
+@keyframes sheet-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* ----------------------------------------------------------------- stats --- */
+
+.sheet-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 720px) {
+  .sheet-stats { grid-template-columns: repeat(4, 1fr); }
+}
+
+.sheet-stats li {
+  padding: 12px 14px;
+  border: 1px solid rgb(181 232 83 / 22%);
+  border-left: 3px solid #b5e853;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 35%);
+  list-style: none;
+  list-style-image: none; /* the theme sets bullet.png on every li */
+}
+
+.sheet-stats b {
+  display: block;
+  color: #b5e853;
+  font-size: 22px;
+  font-weight: normal;
+  line-height: 1.2;
+}
+
+.sheet-stats span {
+  display: block;
+  color: #9a9a9a;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* -------------------------------------------------------------- sections --- */
+
+/*
+ * A heading plus a rule that fills whatever the words leave, which is the
+ * line a spec sheet or a rider has. flex, so the rule never needs a width.
+ */
+#main_content .sheet-h {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 34px 0 14px;
+  font-size: 15px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+#main_content .sheet-h::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed rgb(181 232 83 / 40%);
+}
+
+.sheet-note {
+  margin: -6px 0 16px;
+  color: #8d8d8d;
+  font-size: 12px;
+}
+
+/* ----------------------------------------------------------------- links --- */
+
+/*
+ * Numbered rows. The counter is CSS rather than an ordered list because the
+ * source stays a plain markdown bullet list — the whole point is that adding a
+ * row here is one line of markdown, the same deal as adding a clip to the
+ * gallery is one include.
+ */
+.sheet-links {
+  counter-reset: sheet-row;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-links > li {
+  counter-increment: sheet-row;
+  position: relative;
+  margin: 0 0 14px;
+  padding: 0 0 14px 3.4em;
+  border-bottom: 1px dotted rgb(255 255 255 / 10%);
+  font-size: 13.5px;
+  line-height: 1.6;
+  list-style: none;
+  list-style-image: none;
+}
+
+.sheet-links > li:last-child { border-bottom: 0; }
+
+.sheet-links > li::before {
+  content: counter(sheet-row, decimal-leading-zero);
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #b5e853;
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+.sheet-links > li strong {
+  color: #eaeaea;
+  font-weight: bold;
+}
+
+/* Short lists — a marker instead of a tally nobody is counting. */
+.sheet-links--tight > li {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  padding-left: 1.6em;
+}
+
+.sheet-links--tight > li::before {
+  content: "›";
+  font-size: 14px;
+  opacity: 0.65;
+}
+
+/*
+ * What a link goes to, before you follow it. A one sheet is mostly links, and
+ * "demo · src · the page" three times over tells you nothing about which of
+ * those leaves the site.
+ */
+.sheet-links a::before {
+  content: "↗\00a0";
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+
+.sheet-links a[href*="youtube.com"]::before,
+.sheet-links a[href*="youtu.be"]::before { content: "▶\00a0"; }
+
+.sheet-links a[href*="instagram.com"]::before { content: "◎\00a0"; }
+
+.sheet-links a[href^="/"]::before { content: "→\00a0"; }
+
+.sheet-links a {
+  text-decoration: none;
+  border-bottom: 1px solid rgb(99 192 245 / 30%);
+}
+
+.sheet-links a:hover,
+.sheet-links a:focus-visible {
+  border-bottom-color: #63c0f5;
+  background: rgb(99 192 245 / 10%);
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ reel --- */
+
+/*
+ * Denser than /led: 26 clips should read as a contact sheet, not a feed. These
+ * are unconditional rather than inside the same breakpoints gallery.css uses,
+ * so they have to restate all three — an unconditional --col-min here would
+ * otherwise beat that file's media queries at every width.
+ */
+.gallery--reel { --col-min: 148px; }
+
+@media (min-width: 560px) {
+  .gallery--reel { --col-min: 200px; }
+}
+
+@media (min-width: 1024px) {
+  .gallery--reel { --col-min: 236px; }
+}
+
+/* ------------------------------------------------------------------ foot --- */
+
+.sheet-foot {
+  margin: 36px 0 10px;
+  padding: 14px 0 0;
+  border-top: 1px dashed rgb(181 232 83 / 35%);
+  color: #8d8d8d;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------- restraint --- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-ticker__run,
+  .sheet-hero__name::before,
+  .sheet-hero__name::after {
+    animation: none;
+  }
+}

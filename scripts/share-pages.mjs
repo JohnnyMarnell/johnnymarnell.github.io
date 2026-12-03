@@ -39,7 +39,23 @@ const log = (...a) => console.log(" ", ...a);
 
 /* ------------------------------------------------------------------ html --- */
 
-const attr = (tag, name) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? "";
+/*
+ * Attribute values come back decoded. They are escaped in the page — Liquid's
+ * `escape` filter wrote data-caption — and everything read here is written
+ * back out through esc(), so reading them raw double-escapes: a caption with
+ * an apostrophe in it previewed as "Andre&#39;s". /led has no apostrophes in
+ * any caption, which is the only reason that survived this long.
+ */
+const decode = (s) =>
+  String(s)
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&"); // last, or it would decode the others' ampersands
+
+const attr = (tag, name) => decode(tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? "");
 
 const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -115,6 +131,12 @@ async function resolvePoster(chain, slug) {
         const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
         if (!res.ok) continue;
         const size = jpegSize(Buffer.from(await res.arrayBuffer()));
+        // i.ytimg.com returns a decodable 120x90 grey stub as the *body* of a
+        // 404 for a size it does not have. res.ok already rejects that, but
+        // the same stub shows up behind a 200 often enough that it is worth
+        // refusing by size as well: an og:image of a grey box is worse than
+        // no preview, because it looks deliberate.
+        if (size && size.width <= 120) continue;
         if (size) return { url, ...size };
       } catch {
         console.warn(`  ! could not reach ${url} — using it unprobed`);

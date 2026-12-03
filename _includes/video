@@ -25,6 +25,21 @@
   data-slug is the handle a shareable URL carries (/led/?m=<slug>, see
   gallery.js). For a video the YouTube id already is one: stable, unique, and
   recognisable in a pasted link.
+
+  data-poster-fallback is the poster chain, biggest first, walked by gallery.js
+  and by scripts/share-pages.mjs so a tile and the link preview of that tile can
+  never disagree. maxresdefault exists only for some uploads — six of the
+  twenty-six clips on /1 do not have one — and i.ytimg.com answers a missing
+  size with a 404 carrying a decodable 120x90 grey stub, so the step down has to
+  be driven by the decoded size and not only by an error.
+
+  hq720 is deliberately not in the chain, though it is the obvious next size
+  down: probed across all 33 ids the site uses, it was present in exactly zero
+  of the cases where maxresdefault was missing, so it is a wasted request on
+  precisely the tiles that are already paying for one. sddefault (640x480) was
+  there for all six, and it and hqdefault (480x360) are 4:3 with the 16:9 frame
+  centred in them, which `object-fit: cover` crops back off exactly. mqdefault
+  (320x180) is the last resort, being the only one that always exists.
 {%- endcomment -%}
 
 {%- assign known = "id,orientation,portrait,aspect,alt,duration" | split: "," -%}
@@ -75,7 +90,7 @@
    aria-label="Play video: {{ alt | escape }}">
   <span class="tile__ambient" style="--poster: url('{{ base }}/maxresdefault.jpg')" aria-hidden="true"></span>
   <img class="tile__media" data-media
-       data-poster-fallback="{{ base }}/hq720.jpg|{{ base }}/mqdefault.jpg"
+       data-poster-fallback="{{ base }}/sddefault.jpg|{{ base }}/hqdefault.jpg|{{ base }}/mqdefault.jpg"
        src="{{ base }}/maxresdefault.jpg" alt="{{ alt | escape }}"
        width="1280" height="720" loading="lazy" decoding="async">
   <span class="tile__badge">

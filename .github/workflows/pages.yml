@@ -68,11 +68,21 @@ jobs:
       # link, so fail the deploy instead.
       - name: Check the share pages were written
         run: |
-          test -f _site/led/index.html
-          count=$(find _site/led -mindepth 2 -name index.html | wc -l)
-          echo "share pages: $count"
-          test "$count" -ge 1
-          grep -q 'name="gallery-base"' _site/led/index.html
+          for gallery in led 1; do
+            test -f "_site/$gallery/index.html"
+            count=$(find "_site/$gallery" -mindepth 2 -name index.html | wc -l)
+            echo "$gallery: $count share pages"
+            test "$count" -ge 1
+            grep -q 'name="gallery-base"' "_site/$gallery/index.html"
+          done
+          # And the grey stub never becomes a preview: i.ytimg.com serves a
+          # 120x90 placeholder for a size it does not have, and an og:image
+          # that small is a preview of a grey box.
+          if grep -rho 'og:image:width" content="[0-9]*"' _site/1 _site/led |
+             grep -oE '[0-9]+' | awk '$1 < 480 { print; found = 1 } END { exit !found }'; then
+            echo "a share page resolved a poster smaller than 480px — see _includes/video"
+            exit 1
+          fi
 
       - uses: actions/upload-pages-artifact@v3
 

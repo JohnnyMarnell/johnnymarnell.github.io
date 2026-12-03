@@ -1065,13 +1065,41 @@
     else img.addEventListener("load", apply, { once: true });
   });
 
-  // YouTube posters: maxresdefault is missing for some uploads, so step down.
+  /*
+   * YouTube posters: maxresdefault is missing for plenty of uploads, so step
+   * down the chain the include emitted.
+   *
+   * There are two ways a step fails and only one of them is an `error`.
+   * i.ytimg.com answers a missing size with 404 *and a body* — a 120x90 grey
+   * stub that is a perfectly good JPEG, which the browser decodes and paints
+   * without ever firing an error. A chain driven only by `error` therefore
+   * stops dead on the stub and the tile shows a grey box blown up to full
+   * width. /led never saw it, because all eight of its clips have a
+   * maxresdefault; six of the twenty-six on /1 have neither that nor hq720.
+   * So a load that decodes at the stub's size counts as a miss too.
+   *
+   * The ambient backdrop follows the same step, or a portrait tile whose
+   * poster fell back would keep a blurred blow-up of the grey stub around it.
+   */
+  const POSTER_STUB_PX = 120; // i.ytimg.com's "nothing at this size" image
+
   gallery.querySelectorAll("[data-media][data-poster-fallback]").forEach((img) => {
     const chain = img.dataset.posterFallback.split("|");
-    img.addEventListener("error", () => {
+    const ambient = img.closest("[data-tile]")?.querySelector(".tile__ambient");
+
+    const step = () => {
       const next = chain.shift();
-      if (next) { img.dataset.posterFallback = chain.join("|"); img.src = next; }
-    });
+      if (!next) return;
+      img.dataset.posterFallback = chain.join("|");
+      img.src = next;
+      ambient?.style.setProperty("--poster", `url('${next}')`);
+    };
+
+    const check = () => { if (img.naturalWidth && img.naturalWidth <= POSTER_STUB_PX) step(); };
+
+    img.addEventListener("error", step);
+    img.addEventListener("load", check);
+    if (img.complete) check();
   });
 
   /* ----------------------------------------------------- arriving by link --- */

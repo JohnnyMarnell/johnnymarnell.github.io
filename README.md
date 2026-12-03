@@ -8,6 +8,10 @@ I've started documenting here, thanks for taking a gander 🪿
 👷🏻 Professionally wise: I most recently worked as a Staff Engineer
 at Spotify in the Advertising Business Unit, and did the 0️⃣-1️⃣ Founding Engineer thing at a stealth startup in AI powered 3D / Spatial Audio.
 
+🗞️ **In a hurry?** The [**One Sheet**](/1) — at [`/1`](/1), one keystroke after
+the slash — is all of the below on a single page, plus a tap-through reel of 26
+clips. This page remains the garbage; that one is the highlight reel.
+
 # Music
 
   Music has always been a big part of my life, and I'm proud to say I've done some cool things with it.
