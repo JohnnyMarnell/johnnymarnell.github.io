@@ -441,7 +441,13 @@
     btn.style.setProperty("--thumb-aspect", (tile.dataset.aspect || "16:9").replace(":", " / "));
     btn.setAttribute("aria-label", tile.dataset.caption || `Item ${i + 1}`);
     const img = document.createElement("img");
-    img.src = media?.currentSrc || media?.src || "";
+    // A video's thumb is the last of its poster chain (mqdefault, 320x180):
+    // the only size YouTube always has, and plenty for a rail this small.
+    // Copying the tile's src took maxresdefault, which six of /1's clips lack,
+    // so their thumbs were YouTube's grey "..." stub — the tile walks its
+    // chain on load, a copy made before that never did.
+    const posterChain = media?.dataset.posterFallback?.split("|").filter(Boolean);
+    img.src = posterChain?.at(-1) || media?.currentSrc || media?.src || "";
     img.alt = "";
     img.loading = "lazy";
     img.decoding = "async";
