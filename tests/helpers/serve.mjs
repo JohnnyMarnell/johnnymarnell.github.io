@@ -68,7 +68,19 @@ createServer(async (req, res) => {
     let rel = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "").replace(/^[/\\]+/, "");
     let file = join(ROOT, rel);
     const info = await stat(file).catch(() => null);
-    if (!info || info.isDirectory()) file = join(file, "index.html");
+    if (info?.isDirectory()) {
+      file = join(file, "index.html");
+    } else if (!info) {
+      /*
+       * GitHub Pages serves /vst3-presets from vst3-presets.html, so links
+       * written without an extension work in production. Without the same
+       * rule here, a spec that checks the site's own links reports four
+       * perfectly good ones as 404s — verified against the live site before
+       * adding this, rather than assumed.
+       */
+      const asHtml = `${file}.html`;
+      file = (await stat(asHtml).catch(() => null)) ? asHtml : join(file, "index.html");
+    }
     const body = await readFile(file);
     res.writeHead(200, {
       "content-type": TYPES[extname(file)] || "application/octet-stream",

@@ -1,19 +1,32 @@
 /*
  * Gallery + lightbox for /led and friends.
  *
- * Tile geometry, which is the whole trick here:
- *   A landscape tile is one column wide at 16:9, so its height is 0.5625 x the
- *   column. A *full-bleed* 9:16 tile in that same column would be 1.778 x the
- *   column — 3.16 x the landscape height, which is far too tall to sit in a
- *   grid next to it. So a portrait tile is 1.5 x the landscape height
- *   (--portrait-scale, sane range 1..2) and the 9:16 poster is centred at full
- *   tile height, with a blurred blow-up of itself filling the space either
- *   side. Portrait reads as portrait, nothing is stretched, and no black bars.
+ * Tile geometry, which is the whole trick here: every tile is the shape of the
+ * thing inside it, and that shape is measured rather than assumed.
+ *
+ * It used to be assumed. A tile was 16:9, or — if the clip was vertical —
+ * `--portrait-scale` times that height, with the poster centred over a blurred
+ * blow-up of itself to fill what was left. That reads fine and wastes pixels on
+ * everything that is neither 16:9 nor 9:16, which turns out to be 14 of the 41
+ * clips on /1: 4:3, 1:1, 2436x1440, 1170x2532.
+ *
+ * Now `just media` records each clip's real stream dimensions (yt-dlp) and each
+ * photo's real pixel size, the include turns that into --media-ratio, and the
+ * tile simply *is* that ratio. The payoff is exactness, not just tidiness: a
+ * YouTube poster is always a 16:9 composite with the real frame centred inside
+ * it, so a tile cropped to the content's own ratio lands on that frame to the
+ * pixel, with no letterbox and nothing of the surround showing. The ambient
+ * blur stays as the safety net for a tile whose ratio is still a guess.
+ *
+ * --tile-min-ratio floors it at 9:16 so a 1170x2532 clip cannot be 2.2x its own
+ * column width. gallery.js reads these same two properties to predict heights
+ * while packing, so the stylesheet is the single source for the clamp.
  */
 
 .gallery {
   --tile-gap: 12px;
-  --portrait-scale: 1.5;
+  --tile-min-ratio: 0.5625; /* 9:16 — nothing taller than a phone video */
+  --tile-max-ratio: 1.9;
   --tile-radius: 10px;
 
   /*
@@ -82,7 +95,7 @@
   border-radius: var(--tile-radius);
   background: #0b0b0f;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
-  aspect-ratio: 16 / 9;
+  aspect-ratio: clamp(var(--tile-min-ratio), var(--media-ratio, 1.7778), var(--tile-max-ratio));
   text-decoration: none;
   cursor: zoom-in;
   -webkit-tap-highlight-color: transparent;
@@ -90,11 +103,6 @@
   /* Column flow: never split a tile, and carry the vertical gutter itself. */
   break-inside: avoid;
   margin-bottom: var(--tile-gap);
-}
-
-.tile[data-orientation="portrait"] {
-  /* height = --portrait-scale x the landscape tile height */
-  aspect-ratio: calc(16 / 9 / var(--portrait-scale));
 }
 
 .tile:hover,
@@ -126,25 +134,96 @@
   transition: transform 0.35s ease;
 }
 
-/*
- * A portrait video's YouTube poster is a 1280x720 composite with the vertical
- * frame centred, so a centred 9:16 crop lands exactly on the real video:
- * 720 x 9/16 = 405px, which is precisely the content width. `object-fit: cover`
- * does that on its own — the old 178%-width/min-height hack was fighting it.
- */
-.tile[data-orientation="portrait"] .tile__media {
-  width: auto;
-  /* The real shape of the media, so a 3:4 photo is not cropped to 9:16. The
-     *tile* stays --portrait-scale tall either way; only this box varies. */
-  aspect-ratio: var(--media-aspect, 9 / 16);
-}
-
 .tile:hover .tile__media { transform: scale(1.03); }
 
 @media (prefers-reduced-motion: reduce) {
   .tile__media { transition: none; }
   .tile:hover .tile__media { transform: none; }
 }
+
+/*
+ * The caption, on the tile. A short label, not the title: the tiles go down to
+ * 170x95 on a phone and the full captions — which are sentences, because they
+ * are also what a shared link previews as — covered up to 54% of the picture
+ * and were still clipped mid-word on 33 of 41. So the include takes a separate
+ * `caption=` for the tile and leaves `alt=` to be the shareable name.
+ *
+ * The CSS then guarantees it regardless of what anyone writes: two lines, and
+ * never more than 45% of the tile whatever its height. A gradient rather than
+ * a bar, so the top of the text sits over picture that is still visible.
+ * Pointer-events off, so it never eats the click the tile is for.
+ */
+.tile__caption {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
+  max-height: 45%;
+  padding: 16px 9px 6px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 55%) 45%, rgb(0 0 0 / 88%));
+  color: #f2f2f2;
+  font-size: 11.5px;
+  line-height: 1.25;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+  pointer-events: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  /* A long unbroken token (an id, a URL) must wrap rather than run off. */
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 559px) {
+  .tile__caption { font-size: 10.5px; padding: 14px 7px 5px; }
+}
+
+/*
+ * Spotlight: the handful worth looking at first. A ring rather than a badge —
+ * it has to read at a glance across forty tiles without becoming another thing
+ * drawn on top of the picture.
+ */
+.tile[data-spotlight] {
+  box-shadow:
+    inset 0 0 0 2px rgb(181 232 83 / 85%),
+    0 0 18px rgb(181 232 83 / 22%);
+}
+
+.tile[data-spotlight]:hover,
+.tile[data-spotlight]:focus-visible {
+  box-shadow:
+    inset 0 0 0 2px #b5e853,
+    0 0 26px rgb(181 232 83 / 40%);
+}
+
+/*
+ * Hover preview. A real muted embed, mounted into the tile after a dwell and
+ * removed on leave — see gallery.js, which is where the dwell, the
+ * one-at-a-time rule and the pointer test live.
+ *
+ * It is absolutely positioned over the poster at exactly the tile's size, and
+ * the tile's size never changes on hover. That is deliberate: a tile that grows
+ * under the cursor can move its own edge past the pointer, which fires
+ * mouseleave, which shrinks it, which fires mouseenter — the flicker loop. The
+ * poster's 1.03 scale is inside `overflow: hidden` and changes no geometry.
+ */
+.tile__preview {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.tile.is-previewing .tile__preview { opacity: 1; }
+.tile.is-previewing .tile__badge { opacity: 0; }
+
+.tile__badge { transition: opacity 0.2s ease, transform 0.2s ease; }
 
 .tile__badge {
   position: absolute;

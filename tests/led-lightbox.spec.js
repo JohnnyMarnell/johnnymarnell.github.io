@@ -22,6 +22,10 @@ async function spyFullscreen(page) {
 async function open(page, selector = PORTRAIT_TILE) {
   await page.locator(selector).first().click();
   await expect(lightbox(page)).toBeVisible();
+  // Opening zooms out of the tile that was clicked, so for ~280ms the slide is
+  // deliberately the size of that tile and somewhere else on screen. Anything
+  // measuring it has to wait for the end of that, or it measures the start.
+  await expect(lightbox(page)).not.toHaveAttribute("data-zooming", "", { timeout: 3000 });
 }
 
 // A real finger, near enough: a touchstart/touchend pair at given points.

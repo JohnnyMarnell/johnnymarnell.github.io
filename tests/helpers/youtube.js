@@ -12,7 +12,7 @@
  * muted. That is exactly what phones do, and what the old page never handled.
  */
 
-const MODES = ["normal", "autoplay-blocked", "never-ready", "error"];
+const MODES = ["normal", "autoplay-blocked", "never-ready", "error", "slow-start"];
 
 async function stubYouTube(page, { mode = "normal" } = {}) {
   if (!MODES.includes(mode)) throw new Error(`unknown stub mode: ${mode}`);
@@ -39,7 +39,7 @@ async function stubYouTube(page, { mode = "normal" } = {}) {
   });
 
   await page.addInitScript((mode) => {
-    const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2;
+    const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3;
     window.__yt = { calls: [], players: [], mode };
 
     class FakePlayer {
@@ -75,6 +75,20 @@ async function stubYouTube(page, { mode = "normal" } = {}) {
         // The policy: unmuted autoplay is refused on mobile, until the
         // visitor has interacted with this player.
         if (mode === "autoplay-blocked" && !this.muted && !this.activated) return;
+        /*
+         * A real embed does not reach PLAYING instantly, and gallery.js has a
+         * watchdog that acts 1.2s in on the theory that a video which has not
+         * started was refused. Modelling only the instant case hid a bug where
+         * that watchdog re-muted a visitor who had just turned the sound on,
+         * on every slide slower than the timer — which is most of them.
+         */
+        if (mode === "slow-start") {
+          // Accepted, and loading. A real player reports BUFFERING here, which
+          // is the only thing that tells "slow" apart from "refused".
+          this.state = BUFFERING;
+          setTimeout(() => { this.state = PLAYING; this.#emit(); }, 2200);
+          return;
+        }
         this.state = PLAYING;
         setTimeout(() => this.#emit(), 10);
       }

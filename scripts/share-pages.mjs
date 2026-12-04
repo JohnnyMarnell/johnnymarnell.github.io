@@ -39,7 +39,44 @@ const log = (...a) => console.log(" ", ...a);
 
 /* ------------------------------------------------------------------ html --- */
 
-const attr = (tag, name) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? "";
+/*
+ * Everything this step emits, it first read back out of HTML that was already
+ * escaped — Liquid's `escape` wrote data-caption, jekyll-seo-tag wrote the og:
+ * tags, kramdown wrote the prose — and then wrote out again through esc().
+ * Read raw, that escapes twice: a caption with an apostrophe in it previewed
+ * as "Andre&amp;#39;s".
+ *
+ * So there is one rule, and it is the ordinary one for anything that reads a
+ * markup language and writes it back: decode at every read, escape at every
+ * write. Every read goes through attr() or meta() or describe(), every write
+ * through esc(), and neither happens twice.
+ *
+ * decode() is not a general HTML entity decoder and does not need to be. What
+ * reaches it is a closed alphabet — Liquid's `escape` emits exactly &amp; &lt;
+ * &gt; &quot; &#39;, jekyll-seo-tag the same five, kramdown those plus numeric
+ * entities for anything typed as one — and anything it does not recognise is
+ * left exactly as it found it rather than mangled. The invariant is asserted
+ * from the far end too: tests/one-sheet.spec.js checks every og: tag on every
+ * built page for a double-escape, so a sequence this misses fails the suite
+ * instead of quietly shipping a preview with "&amp;#39;" in the title.
+ */
+const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+
+const decode = (s) =>
+  String(s).replace(
+    /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]*));/g,
+    (whole, dec, hex, name) => {
+      if (dec !== undefined) return String.fromCodePoint(Number(dec));
+      if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+      return name in NAMED ? NAMED[name] : whole;
+    },
+  );
+
+const attr = (tag, name) => decode(tag.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? "");
+
+/** A <meta property|name="..." content="..."> value, decoded. */
+const meta = (html, name) =>
+  decode(html.match(new RegExp(`(?:property|name)="${name}" content="([^"]*)"`))?.[1] ?? "");
 
 const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -115,6 +152,12 @@ async function resolvePoster(chain, slug) {
         const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
         if (!res.ok) continue;
         const size = jpegSize(Buffer.from(await res.arrayBuffer()));
+        // i.ytimg.com returns a decodable 120x90 grey stub as the *body* of a
+        // 404 for a size it does not have. res.ok already rejects that, but
+        // the same stub shows up behind a 200 often enough that it is worth
+        // refusing by size as well: an og:image of a grey box is worse than
+        // no preview, because it looks deliberate.
+        if (size && size.width <= 120) continue;
         if (size) return { url, ...size };
       } catch {
         console.warn(`  ! could not reach ${url} — using it unprobed`);
@@ -239,7 +282,7 @@ const inHead = (html, tag) => html.replace("</head>", `${tag}\n  </head>`);
  */
 function describe(html, fallback) {
   const p = html.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "";
-  const text = p.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  const text = decode(p.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
   if (text.length < 40) return fallback;
   if (text.length <= DESCRIPTION_MAX) return text;
   const cut = text.slice(0, DESCRIPTION_MAX);
@@ -276,10 +319,10 @@ let made = 0;
 for (const { file, html } of pages) {
   const dir = dirname(file);
   const base = `/${relative(SITE, dir)}/`.replace(/^\/\.\//, "/").replace("//", "/");
-  const siteUrl = (html.match(/property="og:url" content="([^"]*)"/)?.[1] ?? "").replace(/\/[^/]*\/?$/, "");
-  const siteTitle = html.match(/property="og:site_name" content="([^"]*)"/)?.[1] ?? "";
-  const locale = html.match(/property="og:locale" content="([^"]*)"/)?.[1] ?? "en_US";
-  const siteDescription = html.match(/property="og:description" content="([^"]*)"/)?.[1] ?? "";
+  const siteUrl = meta(html, "og:url").replace(/\/[^/]*\/?$/, "");
+  const siteTitle = meta(html, "og:site_name");
+  const locale = meta(html, "og:locale") || "en_US";
+  const siteDescription = meta(html, "og:description");
   const description = describe(html, siteDescription);
 
   const tiles = tilesIn(html);
@@ -306,7 +349,7 @@ for (const { file, html } of pages) {
   const index = withTags(
     html,
     seoBlock({
-      title: html.match(/property="og:title" content="([^"]*)"/)?.[1] ?? siteTitle,
+      title: meta(html, "og:title") || siteTitle,
       siteTitle, description, locale,
       url: `${siteUrl}${base}`,
       image: images[0].image,

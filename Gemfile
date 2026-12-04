@@ -42,3 +42,8 @@ gem "webrick", "~> 1.8"
 ## Oh boy...
 gem "csv"
 gem "logger"
+# Silences `To use retry middleware with Faraday v2.0+, install faraday-retry
+# gem` on every build. jekyll-github-metadata talks to the GitHub API through
+# Octokit -> Faraday, and Faraday 2 moved its retry middleware into a separate
+# gem; without it Octokit warns once per process and gives up on retrying.
+gem "faraday-retry"

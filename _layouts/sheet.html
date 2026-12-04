@@ -1,0 +1,14 @@
+---
+layout: gallery
+---
+{%- comment -%}
+  The gallery layout plus the one-sheet's own chrome. Same shape as
+  _layouts/gallery.html: the stylesheet goes in the body rather than the head
+  because the theme's layout owns <head> and this is the one thing a page needs
+  to add to it. It is a separate layout rather than a <link> in the page so the
+  page stays markdown, and separate from gallery.css so /led does not pay for
+  type and animation it never uses.
+{%- endcomment -%}
+<link rel="stylesheet" href="{{ '/assets/css/one-sheet.css' | relative_url }}">
+
+{{ content }}
