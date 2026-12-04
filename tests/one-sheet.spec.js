@@ -349,6 +349,27 @@ test.describe("poster chain", () => {
     expect(stuck, "tiles still pointing at the size that 404'd").toEqual([]);
   });
 
+  test("the viewer's thumbnail rail never shows the stub either", async ({ page }) => {
+    /*
+     * The rail used to copy each tile's src when the viewer was built — the
+     * maxresdefault the tile starts on — so the six clips without one showed
+     * the grey stub in the rail even after their tiles had stepped down.
+     */
+    await stubYouTube(page);
+    await page.route(/i\.ytimg\.com\/vi\/[^/]+\/maxresdefault\.jpg/, (route) =>
+      route.fulfill({ status: 404, contentType: "image/svg+xml", body: svg(120, 90) }));
+    await page.route(/i\.ytimg\.com\/vi\/[^/]+\/(?:sddefault|hqdefault|mqdefault)\.jpg/, (route) =>
+      route.fulfill({ status: 200, contentType: "image/svg+xml", body: svg(320, 180) }));
+
+    await page.goto(PAGE);
+    const thumbs = page.locator("[data-thumb] img");
+    await expect(thumbs.first()).toBeAttached();
+    const srcs = await thumbs.evaluateAll((els) => els.map((i) => i.getAttribute("src")));
+    const ytSrcs = srcs.filter((s) => /i\.ytimg\.com/.test(s));
+    expect(ytSrcs.length, "the reel has YouTube clips").toBeGreaterThan(0);
+    expect(ytSrcs.filter((s) => !/mqdefault\.jpg$/.test(s)), "rail thumbs not on mqdefault").toEqual([]);
+  });
+
   test("the chain the markup emits skips hq720", async ({ request }) => {
     /*
      * Probed across all 33 ids the site uses: hq720 was present in exactly zero
